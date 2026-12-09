@@ -459,6 +459,38 @@ function verifyToken(token) {
   }
 }
 
+function verifySocketTicket(ticket) {
+  if (typeof ticket !== 'string') return null
+
+  try {
+    const payload = jwt.verify(ticket, jwtSecret, {
+      algorithms: ['HS256'],
+      issuer: 'muse-socket',
+      audience: 'muse-socket',
+    })
+    if (
+      typeof payload !== 'object'
+      || payload.purpose !== 'socket'
+      || typeof payload.sub !== 'string'
+      || typeof payload.sessionId !== 'string'
+      || !Number.isInteger(payload.sessionExpiresAt)
+    ) {
+      return null
+    }
+
+    return {
+      ...payload,
+      jti: payload.sessionId,
+      exp: payload.sessionExpiresAt,
+    }
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) {
+      return null
+    }
+    throw error
+  }
+}
+
 function createSessionToken(userId, rememberMe) {
   const durationMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 8 * 60 * 60 * 1000
   const tokenId = randomUUID()
@@ -1748,6 +1780,27 @@ app.post('/api/auth/login', authRateLimit, async (request, response) => {
 
 app.get('/api/auth/me', authenticate, (request, response) => {
   response.json({ user: mapAuthenticatedUser(request.user) })
+})
+
+app.get('/api/auth/socket-ticket', authenticate, messagingRateLimit, (request, response) => {
+  const session = verifyToken(getRequestToken(request))
+  if (!session) {
+    return response.status(401).json({ error: 'Your session has expired. Please sign in again.' })
+  }
+
+  response.set('Cache-Control', 'no-store')
+  const ticket = jwt.sign({
+    sub: session.sub,
+    sessionId: session.jti,
+    sessionExpiresAt: session.exp,
+    purpose: 'socket',
+  }, jwtSecret, {
+    algorithm: 'HS256',
+    expiresIn: '60s',
+    issuer: 'muse-socket',
+    audience: 'muse-socket',
+  })
+  return response.json({ ticket })
 })
 
 app.get('/api/notifications/summary', authenticate, messagingRateLimit, async (request, response) => {
@@ -3474,9 +3527,10 @@ app.use((error, _request, response, next) => {
 io.use(async (socket, next) => {
   try {
     const token = readTokenFromCookieHeader(socket.handshake.headers.cookie)
-    const payload = verifyToken(token)
+    const payload = verifySocketTicket(socket.handshake.auth?.ticket) || verifyToken(token)
     if (!(await hasActiveSession(payload))) {
-      return next(new Error(token ? 'Session expired or invalid.' : 'Authentication required.'))
+      const hasCredential = Boolean(token || socket.handshake.auth?.ticket)
+      return next(new Error(hasCredential ? 'Session expired or invalid.' : 'Authentication required.'))
     }
 
     const result = await pool.query(

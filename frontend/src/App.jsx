@@ -1290,6 +1290,12 @@ function App() {
     const socketOrigin = new URL(API_BASE_URL, window.location.origin).origin
     const socket = io(socketOrigin, {
       withCredentials: true,
+      auth: (callback) => {
+        apiFetch('auth/socket-ticket')
+          .then(readApiResponse)
+          .then(({ ticket }) => callback({ ticket }))
+          .catch(() => callback({}))
+      },
     })
     socketRef.current = socket
     let hasConnected = false
@@ -1758,6 +1764,11 @@ function App() {
     }
 
     function handleSocketConnect() {
+      setError((current) => (
+        current === 'Real-time connection unavailable. Retrying your secure connection.'
+          ? ''
+          : current
+      ))
       joinActiveConversation()
       joinAllGroupRooms()
       const pendingEvents = pendingReceiptEventsRef.current
@@ -1852,20 +1863,26 @@ function App() {
         conversation.participantId === userId ? { ...conversation, online } : conversation
       )))
     })
-    socket.on('connect_error', (socketError) => {
-      if (socketError.message === 'Session expired or invalid.') {
-        setAuthMessage('Your session expired. Please sign in again.')
-        clearNotificationState()
-        setUser(null)
-        setAuthStatus('signedOut')
-      } else if (socketError.message === 'Authentication required.') {
-        setAuthMessage('Please sign in again to restore your secure connection.')
-        clearNotificationState()
-        setUser(null)
-        setAuthStatus('signedOut')
-      } else {
-        setError('Real-time connection unavailable. Check that the chat server is running.')
+    socket.on('connect_error', async (socketError) => {
+      if (['Session expired or invalid.', 'Authentication required.'].includes(socketError.message)) {
+        try {
+          const response = await apiFetch('auth/me')
+          if (response.status === 401) {
+            setAuthMessage('Your session expired. Please sign in again.')
+            clearNotificationState()
+            setUser(null)
+            setAuthStatus('signedOut')
+            return
+          }
+          await readApiResponse(response)
+          setError('Real-time connection unavailable. Retrying your secure connection.')
+        } catch {
+          setError('Real-time connection unavailable. Check your connection and try again.')
+        }
+        return
       }
+
+      setError('Real-time connection unavailable. Check that the chat server is running.')
     })
 
     return () => {

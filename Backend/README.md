@@ -2,7 +2,9 @@
 
 The Express API uses PostgreSQL for accounts, conversations, messages,
 notification preferences, and revocable JWT sessions. Login sets an HTTP-only
-session cookie; JWTs are never returned to frontend JavaScript.
+session cookie; JWTs are never returned to frontend JavaScript. Socket.IO
+connections obtain a short-lived, session-bound ticket through the authenticated
+API and refresh it when reconnecting.
 
 ## Local setup
 
@@ -19,8 +21,9 @@ session cookie; JWTs are never returned to frontend JavaScript.
    display names, bios, and avatar storage keys are stored with each user.
    `npm run dev` restarts the API when backend files change.
 4. In a separate terminal, switch to `../frontend` and run `npm install` and
-   `npm run dev`. Open `http://127.0.0.1:5173` for the chat UI. Do not start the
-   frontend Vite server from this `Backend` directory.
+   `npm run dev`. Open `http://localhost:5173` for the chat UI. To test from a
+   phone on the same Wi-Fi, open `http://<computer-LAN-IP>:5173`. Do not start
+   the frontend Vite server from this `Backend` directory.
 5. Register at least three accounts in separate browser sessions. Use **Start
    a conversation** for direct chats or **Create a group** to choose multiple
    members and start a group conversation.
