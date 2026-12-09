@@ -5,34 +5,32 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const backendTarget = env.API_PROXY_TARGET || 'http://localhost:3001'
 
+  const configureLocalProxy = (proxy) => {
+    const setLocalOrigin = (proxyRequest) => {
+      proxyRequest.setHeader('Origin', 'http://localhost:5173')
+    }
+
+    proxy.on('proxyReq', setLocalOrigin)
+    proxy.on('proxyReqWs', setLocalOrigin)
+  }
+
   return {
     plugins: [react()],
     server: {
-      host: '127.0.0.1',
+      host: true,
       port: 5173,
       strictPort: true,
       proxy: {
         '/api': {
           target: backendTarget,
           changeOrigin: true,
+          configure: configureLocalProxy,
         },
         '/socket.io': {
           target: backendTarget,
           changeOrigin: true,
           ws: true,
-          configure: (proxy) => {
-            const addLocalOrigin = (proxyRequest, request) => {
-              if (request.headers.origin) return
-
-              const host = request.headers.host
-              if (host === 'localhost:5173' || host === '127.0.0.1:5173') {
-                proxyRequest.setHeader('Origin', `http://${host}`)
-              }
-            }
-
-            proxy.on('proxyReq', addLocalOrigin)
-            proxy.on('proxyReqWs', addLocalOrigin)
-          },
+          configure: configureLocalProxy,
         },
       },
     },

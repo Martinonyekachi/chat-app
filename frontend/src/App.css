@@ -1,5 +1,6 @@
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 button,
@@ -19,6 +20,9 @@ button {
   display: flex;
   width: min(1120px, 100%);
   min-height: 100vh;
+  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   margin: 0 auto;
   overflow: hidden;
   border-right: 1px solid var(--line);
@@ -34,6 +38,7 @@ button {
   flex-direction: column;
   min-width: 0;
   height: 100vh;
+  height: 100dvh;
   border-right: 1px solid var(--line);
   background: #fff;
 }
@@ -443,6 +448,7 @@ button {
   display: flex;
   min-width: 0;
   height: 100vh;
+  height: 100dvh;
   flex: 1;
   flex-direction: column;
   background:
@@ -2039,6 +2045,7 @@ button {
 .login-page {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -2373,7 +2380,18 @@ button {
 
 @media (max-width: 760px) {
   .login-page {
-    padding: 18px;
+    padding: max(18px, calc(env(safe-area-inset-top) + 12px))
+      18px
+      max(18px, calc(env(safe-area-inset-bottom) + 12px));
+  }
+
+  .app-shell input:not([type="checkbox"]):not([type="radio"]),
+  .app-shell select,
+  .app-shell textarea,
+  .login-page input:not([type="checkbox"]):not([type="radio"]),
+  .login-page select,
+  .login-page textarea {
+    font-size: 16px;
   }
 
   .login-card {
@@ -2405,6 +2423,10 @@ button {
     border-right: 0;
   }
 
+  .inbox-heading {
+    padding-top: max(26px, calc(env(safe-area-inset-top) + 12px));
+  }
+
   .inbox-panel--hidden {
     display: none;
   }
@@ -2420,9 +2442,9 @@ button {
   }
 
   .chat-header {
-    height: 65px;
+    height: calc(65px + env(safe-area-inset-top));
     gap: 9px;
-    padding: 0 12px;
+    padding: env(safe-area-inset-top) 12px 0;
   }
 
   .conversation-view-tabs {
@@ -2506,7 +2528,7 @@ button {
   }
 
   .message-composer {
-    margin: 0 12px 12px;
+    margin: 0 12px max(12px, env(safe-area-inset-bottom));
   }
 
   .attachment-upload-progress {
