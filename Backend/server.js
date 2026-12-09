@@ -21,6 +21,7 @@ import {
   createUploadConcurrencyLimit,
   withUploadConcurrencySlot,
 } from './services/mediaUploadGuards.js'
+import { getSessionCookieOptions } from './services/sessionCookies.js'
 import { initializeDatabase, pool } from './database.js'
 
 const port = Number(process.env.PORT || 3001)
@@ -517,15 +518,13 @@ async function saveSession(connection, userId, session) {
   )
 }
 
-function setSessionCookie(response, session, rememberMe) {
+function setSessionCookie(request, response, session, rememberMe) {
   response.set('Cache-Control', 'no-store')
-  response.cookie(cookieName, session.token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? 'none' : 'lax',
-    maxAge: rememberMe ? session.durationMs : undefined,
-    path: '/',
-  })
+  response.cookie(
+    cookieName,
+    session.token,
+    getSessionCookieOptions(request, isProduction, rememberMe, session.durationMs),
+  )
 }
 
 async function hasActiveSession(payload) {
@@ -551,12 +550,7 @@ async function revokeSession(payload) {
 async function authenticate(request, response, next) {
   const payload = verifyToken(getRequestToken(request))
   if (!(await hasActiveSession(payload))) {
-    response.clearCookie(cookieName, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/',
-    })
+    response.clearCookie(cookieName, getSessionCookieOptions(request, isProduction))
     return response.status(401).json({ error: 'Your session has expired. Please sign in again.' })
   }
 
@@ -566,12 +560,7 @@ async function authenticate(request, response, next) {
     [payload.sub],
   )
   if (!result.rows[0]) {
-    response.clearCookie(cookieName, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/',
-    })
+    response.clearCookie(cookieName, getSessionCookieOptions(request, isProduction))
     return response.status(401).json({ error: 'Your account is no longer available.' })
   }
 
@@ -1731,7 +1720,7 @@ app.post('/api/auth/register', authRateLimit, async (request, response) => {
     const session = createSessionToken(user.id, rememberMe)
     await saveSession(client, user.id, session)
     await client.query('COMMIT')
-    setSessionCookie(response, session, rememberMe)
+    setSessionCookie(request, response, session, rememberMe)
     return response.status(201).json({ user })
   } catch (error) {
     await client.query('ROLLBACK')
@@ -1774,7 +1763,7 @@ app.post('/api/auth/login', authRateLimit, async (request, response) => {
   const rememberMe = request.body.rememberMe === true
   const session = createSessionToken(user.id, rememberMe)
   await saveSession(pool, user.id, session)
-  setSessionCookie(response, session, rememberMe)
+  setSessionCookie(request, response, session, rememberMe)
   return response.json({ user: mapAuthenticatedUser(user) })
 })
 
@@ -1935,12 +1924,7 @@ app.post('/api/auth/logout', async (request, response) => {
   const payload = verifyToken(getRequestToken(request))
   await revokeSession(payload)
 
-  response.clearCookie(cookieName, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? 'none' : 'lax',
-    path: '/',
-  })
+  response.clearCookie(cookieName, getSessionCookieOptions(request, isProduction))
   response.status(204).end()
 })
 
